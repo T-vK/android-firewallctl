@@ -1,16 +1,33 @@
 # android-firewallctl
 
-Block or allow network access **per app** on a rooted phone, using the same
-mechanism as **Settings → Apps → \<app\> → Mobile data & Wi‑Fi**. Changes
-show up in the system UI immediately — no VPN, no separate iptables rules.
+**Block internet access for newly installed Android apps by default.** The
+Magisk module watches for new user apps on a rooted phone. When it detects
+one, it sends a notification and applies Android’s per-app network policy.
+Apps already installed when the watcher starts keep their current settings.
 
-| Install | What you get |
+<p align="center">
+  <img src="docs/firewall-notification.png" width="300" alt="Firewall Notify reports that Regex Crossword was blocked and offers Allow network and Network settings">
+</p>
+
+In this example, **Regex Crossword** can stay offline. Leave the notification
+alone to keep the block, tap **Allow network** to give the game internet
+access, or tap **Network settings** to review its Android settings.
+
+The watcher reacts **after installation**. It posts the alert before applying
+the block, so a new app may connect briefly. Blocking still works if you
+silence notifications. You can change access later under **Settings → Apps →
+the app → Mobile data & Wi-Fi** on LineageOS.
+
+## Choose how to use it
+
+All three options require root. They use Android’s network policies and leave
+your VPN slot free.
+
+| Option | Best for |
 |---|---|
-| **Magisk module** | New user apps blocked by default; notification to allow |
-| **CLI** | Manual block/allow per package from adb or scripts |
-| **Termux `.deb`** | CLI in Termux’s prefix |
-
-> **Root required.**
+| [Magisk module](#magisk-module-recommended) | Automatically blocking new apps and getting a prompt for each one |
+| [CLI over adb](#cli-adb) | Changing individual apps manually or from a script |
+| [Termux package](#termux) | Running the same CLI on the phone |
 
 **Tested with:** LineageOS 23 and Magisk on a Google Pixel 4. Other ROMs and
 devices may work — we have not tried them yet. See
@@ -22,25 +39,20 @@ devices may work — we have not tried them yet. See
 
 ## Magisk module (recommended)
 
-**1. Download** the latest module zip (on your PC):
+1. Download the **firewall_default_deny** ZIP from the
+   [latest release](https://github.com/T-vK/android-firewallctl/releases/latest)
+   onto your phone. Leave it zipped.
+2. In Magisk, open **Modules → Install from storage**, select the ZIP and reboot.
+3. Wait for Android to finish starting, then install a new app. Expand the
+   **Firewall Notify** notification to see both actions.
 
-```bash
-curl -fsSL -o firewall_default_deny.zip \
-  "$(curl -fsSL https://api.github.com/repos/T-vK/android-firewallctl/releases/latest \
-    | grep -Eo '"browser_download_url": "[^"]+firewall_default_deny[^"]+\.zip"' \
-    | head -1 | cut -d'"' -f4)"
-```
+To exempt specific apps, add their package names to
+`/data/adb/firewall_default_deny/allowlist.txt` before installing them.
+Use one package per line and `#` for comments. Tapping **Allow network**
+changes the current policy without adding a permanent exemption.
 
-**2. Install** — copy to the phone, then Magisk → **Modules** → Install from storage → **Reboot**.
-
-**3. Try it** — install a new app from the store. You should get a notification that it was blocked; tap **Allow** or change the app in Settings.
-
-**Sideload allowlist (optional):**  
-`/data/adb/firewall_default_deny/allowlist.txt` — one package per line, `#` for comments.  
-Only for apps you install by hand; the module never writes this file.
-
-**Logs:** `/data/adb/firewall_default_deny/watcher.log`  
-Details: [docs/STATE.md](docs/STATE.md) · [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+See [how the watcher tracks apps](docs/STATE.md) or
+[troubleshoot a missing notification](docs/TROUBLESHOOTING.md#notifications-missing).
 
 ---
 
