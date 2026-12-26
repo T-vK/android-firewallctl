@@ -39,14 +39,8 @@ DIFF_OLD_BASELINE_FILE="$STATE_DIR/.diff_old_baseline"
 mkdir -p "$STATE_DIR"
 touch "$ALLOWLIST"
 touch "$BLOCK_QUEUE" 2>/dev/null || true
-ALLOW_QUEUE="$STATE_DIR/allow_queue"
-ALLOW_QUEUE_LOCAL="/data/local/tmp/firewall_default_deny_allow"
-ALLOW_FIFO="/data/local/tmp/firewall_default_deny_allow.fifo"
-touch "$ALLOW_QUEUE" "$ALLOW_QUEUE_LOCAL" 2>/dev/null || true
-chmod 0666 "$ALLOW_QUEUE" "$ALLOW_QUEUE_LOCAL" 2>/dev/null || true
-rm -f "$ALLOW_FIFO" 2>/dev/null || true
-mkfifo "$ALLOW_FIFO" 2>/dev/null || true
-chmod 0666 "$ALLOW_FIFO" 2>/dev/null || true
+ALLOW_DIR=/data/user_de/0/app.firewall.notify/files
+ALLOW_HELPER=/system/bin/firewall-allow-app
 
 if [ -x /system/bin/pm ]; then
     AM=/system/bin/am
@@ -687,7 +681,6 @@ run_block_queue_pass() {
         tail -n +2 "$BLOCK_QUEUE" 2>/dev/null >"$_rest" || : >"$_rest"
         mv "$_rest" "$BLOCK_QUEUE"
         apply_block_policy "$_pkg"
-        process_allow_queue
     done
     rm -f "$DIFF_OLD_BASELINE_FILE" 2>/dev/null
 }
@@ -701,125 +694,46 @@ start_block_worker() {
                     rmdir "$STATE_DIR/block_worker.lock" 2>/dev/null
                 fi
             fi
+            process_allow_queue
             sleep 0.25
         done
     ) &
     BLOCK_WORKER_PID=$!
 }
 
-# --- allow queue ---
-
-notify_apk_data_dir() {
-    [ -d "/data/user/0/$NOTIFY_APK_COMPONENT" ] && echo "/data/user/0/$NOTIFY_APK_COMPONENT" && return 0
-    [ -d "/data/data/$NOTIFY_APK_COMPONENT" ] && echo "/data/data/$NOTIFY_APK_COMPONENT" && return 0
-    return 1
-}
-
-notify_allow_complete_cache() {
-    _pkg="$1"
-    _base=$(notify_apk_data_dir) || return 1
-    _cache="$_base/cache"
-    _marker="$_cache/firewall_allow_complete"
-    mkdir -p "$_cache" 2>/dev/null || return 1
-    printf '%s\n' "$_pkg" >"$_marker"
-    return 0
-}
-
-notify_allow_complete() {
-    _pkg="$1"
-    notify_allow_complete_cache "$_pkg" && return 0
-    "$AM" broadcast --user 0 \
-        -a app.firewall.notify.ALLOW_COMPLETE \
-        --es package "$_pkg" \
-        -p app.firewall.notify >>"$LOGFILE" 2>&1
-}
-
-parse_allow_line() {
-    _line="$1"
-    _pkg="${_line%%	*}"
-    _marker="${_line#*	}"
-    [ "$_pkg" = "$_marker" ] && _marker=""
-    _pkg=$(printf '%s' "$_pkg" | tr -d '\r\n')
-    _marker=$(printf '%s' "$_marker" | tr -d '\r\n')
-}
-
-is_block_queued() {
-    _pkg="$1"
-    [ -n "$_pkg" ] && grep -qxF "$_pkg" "$BLOCK_QUEUE" 2>/dev/null
-}
-
-enqueue_allow_request() {
-    _pkg="$1"
-    _marker="${2:-}"
-    if [ -n "$_marker" ]; then
-        printf '%s\t%s\n' "$_pkg" "$_marker" >>"$ALLOW_QUEUE_LOCAL"
-        printf '%s\t%s\n' "$_pkg" "$_marker" >>"$ALLOW_QUEUE"
-    else
-        printf '%s\n' "$_pkg" >>"$ALLOW_QUEUE_LOCAL"
-        printf '%s\n' "$_pkg" >>"$ALLOW_QUEUE"
-    fi
-}
-
+# One worker serializes block and allow. Never consume a request from a
+# shared writable queue, or acknowledge one before policy readback.
 allow_one_package() {
-    _pkg="$1"
-    _marker="${2:-}"
-    [ -n "$_pkg" ] || return 1
-    if is_block_queued "$_pkg"; then
-        enqueue_allow_request "$_pkg" "$_marker"
-        log "allow: queued $_pkg (block in progress)"
+    if timeout 8 "$ALLOW_HELPER" "$1" >>"$LOGFILE" 2>&1; then
+        log "allow: allowed $1"
         return 0
     fi
-    if [ ! -x /system/bin/firewall-allow-app ]; then
-        log "allow: missing firewall-allow-app"
-        return 1
-    fi
-    if /system/bin/firewall-allow-app "$_pkg" >>"$LOGFILE" 2>&1; then
-        log "allow: allowed $_pkg"
-        notify_allow_complete "$_pkg"
-        return 0
-    fi
-    log "allow: failed for $_pkg"
+    log "allow: failed for $1"
     return 1
 }
 
 process_allow_queue() {
-    _lock="$STATE_DIR/allow_queue.lock"
-    mkdir "$_lock" 2>/dev/null || return 0
-    for _q in "$ALLOW_QUEUE_LOCAL" "$ALLOW_QUEUE"; do
-        [ -s "$_q" ] || continue
-        while IFS= read -r _line || [ -n "$_line" ]; do
-            [ -z "$_line" ] && continue
-            parse_allow_line "$_line"
-            allow_one_package "$_pkg" "$_marker"
-        done <"$_q"
-        : >"$_q"
+    [ ! -s "$BLOCK_QUEUE" ] || return 0
+    for request in "$ALLOW_DIR"/allow-*.request; do
+        [ -f "$request" ] && [ ! -L "$request" ] || continue
+        base=${request%.request}
+        pkg=${base##*-}
+        case "$pkg" in
+            ''|[!a-zA-Z]*|*[!a-zA-Z0-9_.]*) continue ;;
+        esac
+        # A request left behind by a killed UI must not survive a reboot.
+        modified=$(stat -c %Y "$request" 2>/dev/null) || continue
+        age=$(( $(date +%s) - modified ))
+        if [ "$age" -lt 0 ] || [ "$age" -gt 6 ]; then
+            rm -f "$request"
+            continue
+        fi
+        result=failed
+        if allow_one_package "$pkg"; then
+            result=ok
+        fi
+        mv -f "$request" "$base.$result" 2>/dev/null || true
     done
-    rmdir "$_lock" 2>/dev/null
-}
-
-start_allow_queue_poller() {
-    (
-        while true; do
-            process_allow_queue
-            sleep 1
-        done
-    ) &
-    ALLOW_QUEUE_PID=$!
-}
-
-start_allow_fifo_reader() {
-    (
-        while true; do
-            process_allow_queue
-            [ -p "$ALLOW_FIFO" ] || { sleep 1; continue; }
-            if read -r _line <"$ALLOW_FIFO" 2>/dev/null; then
-                [ -z "$_line" ] && continue
-                parse_allow_line "$_line"
-                allow_one_package "$_pkg" "$_marker"
-            fi
-        done
-    ) &
-    ALLOW_FIFO_PID=$!
 }
 
 # --- core: diff packages.list vs in-memory baseline ---
@@ -871,9 +785,9 @@ handle_package_list_change() {
         rmdir "$LOCK" 2>/dev/null
         return 0
     fi
-    log "change: $_n package(s) to block (notify now, block async)"
-    notify_block_list "$_block"
+    log "change: $_n package(s) to block (block and notify)"
     enqueue_block_packages "$_block"
+    notify_block_list "$_block"
     baseline_set "$_new"
     rm -f "$_block"
     rmdir "$LOCK" 2>/dev/null
@@ -969,7 +883,7 @@ case "$1" in
     --allow)
         _pkg="$2"
         [ -z "$_pkg" ] && echo "usage: firewall-watcher --allow <package>" >&2 && exit 2
-        allow_one_package "$_pkg" ""
+        allow_one_package "$_pkg"
         exit $?
         ;;
     --test-notify)
@@ -1026,8 +940,6 @@ mkfifo "$WAKE_FIFO" 2>/dev/null
 chmod 0666 "$WAKE_FIFO" 2>/dev/null || true
 
 cleanup() {
-    [ -n "$ALLOW_QUEUE_PID" ] && kill "$ALLOW_QUEUE_PID" 2>/dev/null
-    [ -n "$ALLOW_FIFO_PID" ] && kill "$ALLOW_FIFO_PID" 2>/dev/null
     [ -n "$BLOCK_WORKER_PID" ] && kill "$BLOCK_WORKER_PID" 2>/dev/null
     [ -n "$INOTIFY_SUP_PID" ] && kill "$INOTIFY_SUP_PID" 2>/dev/null
     rm -f "$PIDFILE" 2>/dev/null
@@ -1037,12 +949,10 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-log "firewall-watcher build=memdiff-v49"
+log "firewall-watcher build=memdiff-v50"
 ensure_notify_ready || log "WARN: FirewallNotify not ready; notifications may fail until install succeeds"
 
 start_block_worker
-start_allow_queue_poller
-start_allow_fifo_reader
 establish_baseline_when_ready
 
 notify_ensure_channel || true

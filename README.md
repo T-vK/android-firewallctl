@@ -13,10 +13,15 @@ In this example, **Regex Crossword** can stay offline. Leave the notification
 alone to keep the block, tap **Allow network** to give the game internet
 access, or tap **Network settings** to review its Android settings.
 
-The watcher reacts **after installation**. It posts the alert before applying
-the block, so a new app may connect briefly. Blocking still works if you
+The watcher reacts **after installation**. It queues the block and sends
+the alert asynchronously, so a new app may connect briefly. Blocking still works if you
 silence notifications. You can change access later under **Settings → Apps →
 the app → Mobile data & Wi-Fi** on LineageOS.
+
+**Allow network** removes only the default block. Other restrictions, such
+as a limit on background data over metered networks, stay in place. The
+watcher checks Android’s policy before the notification disappears.
+Firewall Notify does not need its own Magisk grant.
 
 ## Choose how to use it
 

@@ -183,6 +183,7 @@ dist: $(DEX_JAR) deb magisk
 test-host: $(DEX_JAR) deb
 	@bash tests/test-watcher.sh
 	@bash tests/test-notify.sh
+	@bash tests/test-allow.sh
 	@bash tests/test-shellcheck.sh
 	@bash tests/test-docs.sh
 

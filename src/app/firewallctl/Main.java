@@ -142,6 +142,7 @@ public final class Main {
         }
         setUidPolicy(uid, target);
         int after = getUidPolicy(uid);
+        if (after != target) throw new IllegalStateException("Policy readback differs from requested policy");
         System.out.printf("uid=%d  before=0x%x  requested=0x%x  after=0x%x%n",
                 uid, before, target, after);
         System.out.printf("flags=[%s]%n", describePolicy(after));

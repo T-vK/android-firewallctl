@@ -26,7 +26,7 @@ flowchart TB
         BL["In-memory baseline pkg+uid lines"]
         DIFF["Diff → block list"]
         BQ["Block queue"]
-        AQ["Allow queue / FIFO"]
+        AQ["Private allow requests"]
         NTF["Notification orchestration"]
     end
 
@@ -47,14 +47,14 @@ flowchart TB
     DIFF --> NTF
     NTF --> apk
     apk -->|allow| AQ
-    AQ --> watcher
+    AQ --> cli
 ```
 
 | Piece | Path | Role |
 |---|---|---|
 | CLI | `src/app/firewallctl/Main.java` + `scripts/firewallctl` | Reflection Binder client; `get` / `set` / `clear` / `list-*`. |
 | Watcher | `magisk/system/bin/firewall-watcher` | Daemon: baseline, diff, enqueue block, notify, allow queues. |
-| Allow helper | `magisk/system/bin/firewall-allow-app` | `clear` + `-REJECT_ALL` for one package (does not edit allowlist). |
+| Allow helper | `magisk/system/bin/firewall-allow-app` | `set -REJECT_ALL` for one package (does not edit allowlist). |
 | Notify APK | `src/notify/…` → `FirewallNotify.apk` | Channels, blocked notification, Allow action. |
 | Boot | `magisk/service.sh` | After boot: ensure notify app, start watcher. |
 
@@ -134,12 +134,15 @@ channel at boot. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Allow flow
 
-User taps **Allow** in the notification → APK queues or runs
-`firewall-watcher --allow <pkg>` / `firewall-allow-app` → clears `REJECT_ALL`
-for that package only (still **not** added to `allowlist.txt`).
-
-Queues under `/data/adb/…` and `/data/local/tmp/…` let non-root UI code
-request allow; the root watcher drains them.
+1. Tapping **Allow network** launches a private activity. It creates a unique
+   empty request file in Firewall Notify’s device-protected files directory.
+2. The same worker that applies blocks processes requests after draining the
+   block queue. It ignores symlinks and discards requests older than six seconds.
+3. The worker gives `firewall-allow-app` eight seconds to remove only
+   `REJECT_ALL`. The CLI reads back the policy and fails on a mismatch.
+4. The worker renames the request to `.ok` or `.failed`. Only a matching
+   success response dismisses the notification. After 15 seconds without
+   confirmation the UI stops waiting and allows a retry.
 
 ## Artifacts & install locations
 

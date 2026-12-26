@@ -24,11 +24,6 @@ for bin in /system/bin/firewall-watcher /system/bin/firewallctl /system/bin/fire
     fi
 done
 
-touch "$STATE_DIR/allow_queue" /data/local/tmp/firewall_default_deny_allow 2>/dev/null || true
-chmod 0666 "$STATE_DIR/allow_queue" /data/local/tmp/firewall_default_deny_allow 2>/dev/null || true
-rm -f /data/local/tmp/firewall_default_deny_allow.fifo 2>/dev/null || true
-mkfifo /data/local/tmp/firewall_default_deny_allow.fifo 2>/dev/null || true
-chmod 0666 /data/local/tmp/firewall_default_deny_allow.fifo 2>/dev/null || true
 
 find_notify_apk() {
     if [ -f "$MOD/system/priv-app/FirewallNotify/FirewallNotify.apk" ]; then

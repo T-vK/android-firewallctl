@@ -1,5 +1,5 @@
 /*
- * Legacy trampoline for allow network (prefer AllowReceiver from notifications).
+ * Handles the private notification action off the UI thread.
  * SPDX-License-Identifier: Apache-2.0
  */
 package app.firewall.notify;

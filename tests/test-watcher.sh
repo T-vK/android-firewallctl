@@ -96,7 +96,7 @@ wake_watcher() {
   else
     sh "$WATCHER" --wake
   fi
-  # Channel init + notify paths run before block enqueue.
+  # Wait for the asynchronous block and notification paths.
   sleep 2.5
 }
 

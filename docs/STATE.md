@@ -24,10 +24,14 @@ Override for tests with `FIREWALL_STATE_DIR`.
 | `reconcile.lock/` | mkdir lock — only one reconcile at a time. |
 | `block_queue` | Packages waiting for `firewallctl set +REJECT_ALL`. |
 | `block_worker.lock/` | Block worker mutex. |
-| `allow_queue` | Allow requests from notification UI. |
 | `.diff_old_baseline` | Short-lived; old baseline during a diff (internal). |
 | `.to_block`, `.diff_*` | Temporary diff helpers (internal). |
 | `.notify_*` | Temporary notify/cmd output (internal). |
+
+**Allow network** uses short-lived files under
+`/data/user_de/0/app.firewall.notify/files/` for the primary Android user.
+Only the helper and the privileged watcher need access. The old shared
+`allow_queue`, lock and FIFO are no longer used.
 
 ## What is **not** used anymore
 

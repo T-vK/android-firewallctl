@@ -37,14 +37,19 @@
 
 ## App blocked but I want to allow it
 
-- Tap **Allow** on the notification (if shown), or  
+- Tap **Allow network** on the notification (if shown), or
 - Settings → Apps → \<app\> → enable network / mobile data & Wi‑Fi, or  
 - Root CLI:
   ```bash
-  firewallctl clear com.example.app
+  firewallctl set com.example.app -REJECT_ALL
   # or
   /system/bin/firewall-allow-app com.example.app
   ```
+
+If the notification stays visible, check `firewallctl get com.example.app`
+as root. Look for `allow: allowed` or `allow: failed` in the watcher log.
+On an upgrade, reboot so the new watcher and notification APK run together.
+Use **Network settings** to change the policy manually if needed.
 
 Allowing does **not** add the app to `allowlist.txt`. A **reinstall** can be
 blocked again unless you add the package to the allowlist manually.
