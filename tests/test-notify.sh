@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export FIREWALL_STATE_DIR="$tmp" PATH="$tmp:$PATH"
 # Keep the IPC files local, even on a host with /data/local/tmp.
-sed 's|/data/local/tmp/|$STATE_DIR/|g' "$root/magisk/system/bin/firewall-watcher" > "$tmp/watcher"
+sed "s|/data/local/tmp/|\$STATE_DIR/|g" "$root/magisk/system/bin/firewall-watcher" > "$tmp/watcher"
 touch "$tmp/notify.apk"
 cat > "$tmp/pm" <<'STUB'
 #!/bin/sh
