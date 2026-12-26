@@ -715,7 +715,7 @@ allow_one_package() {
 process_allow_queue() {
     [ ! -s "$BLOCK_QUEUE" ] || return 0
     for request in "$ALLOW_DIR"/allow-*.request; do
-        [ -f "$request" ] && [ ! -L "$request" ] || continue
+        if [ ! -f "$request" ] || [ -L "$request" ]; then continue; fi
         base=${request%.request}
         pkg=${base##*-}
         case "$pkg" in
