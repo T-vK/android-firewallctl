@@ -510,18 +510,21 @@ run_notify_apk_runner() {
     _err="$STATE_DIR/.notify_runner_err"
     : >"$_out"
     : >"$_err"
-    _uid=$(notify_apk_uid)
-    _rc=1
-    if [ -n "$_uid" ] && [ -x /system/bin/su ]; then
-        _args=""
-        for _a in "$@"; do
-            _esc=$(printf '%s' "$_a" | sed "s/'/'''/g")
-            _args="$_args '$_esc'"
-        done
-        /system/bin/su "$_uid" /system/bin/sh -c             "CLASSPATH='$_apk' exec '$APP_PROCESS' /system/bin --nice-name=firewall-notify '$_runner'$_args"             >"$_out" 2>"$_err"
+    # Channels belong to the app UID. A root-created channel can appear
+    # ready while NotificationManager drops every post for FirewallNotify.
+    if [ "$1" = "__firewall_notify_init__" ]; then
+        _uid=$(notify_apk_uid)
+        _su=$(command -v su) || return 1
+        case "$_uid" in ''|0|*[!0-9]*) return 1 ;; esac
+        "$_su" "$_uid" -c \
+            "CLASSPATH='$_apk' exec '$APP_PROCESS' /system/bin --nice-name=firewall-notify '$_runner' __firewall_notify_init__" \
+            >"$_out" 2>"$_err"
         _rc=$?
     else
-        CLASSPATH="$_apk" "$APP_PROCESS" /system/bin --nice-name=firewall-notify             "$_runner" "$@" >"$_out" 2>"$_err"
+        # app_process uses the android calling package. Posting as the
+        # helper UID raises SecurityException on LineageOS 23.
+        CLASSPATH="$_apk" "$APP_PROCESS" /system/bin --nice-name=firewall-notify \
+            "$_runner" "$@" >"$_out" 2>"$_err"
         _rc=$?
     fi
     _posted=0

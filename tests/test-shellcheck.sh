@@ -22,6 +22,7 @@ targets=(
     "$PROJECT_DIR/magisk/system/bin/firewall-watcher"
     "$PROJECT_DIR/tests/run-tests.sh"
     "$PROJECT_DIR/tests/test-watcher.sh"
+    "$PROJECT_DIR/tests/test-notify.sh"
     "$PROJECT_DIR/tests/test-packaging.sh"
     "$PROJECT_DIR/tests/test-shellcheck.sh"
 )
